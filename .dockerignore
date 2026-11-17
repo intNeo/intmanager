@@ -3,3 +3,4 @@
 .bot/
 data/
 config/
+build.sh

@@ -1,3 +1,4 @@
+import logging
 import os
 import discord
 from discord.ext import commands
@@ -8,6 +9,8 @@ from cogs.logger import Logger
 from cogs.loggerserver import LoggerServer
 from cogs.general import General
 from cogs.music import Music, MusicAccessDenied
+
+logger = logging.getLogger(__name__)
 
 load_dotenv(os.getenv("ENV_FILE", "config/.env"))
 TOKEN = os.getenv("DISCORD_TOKEN")
@@ -41,23 +44,28 @@ class AutoRoleBot(commands.Bot):
             print(f"❌ Failed to sync global commands: {e}")
     
     async def on_app_command_error(self, interaction: discord.Interaction, error: discord.app_commands.AppCommandError):
-        from discord.app_commands import CheckFailure
-        if isinstance(error, MusicAccessDenied):
-            sender = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-            await sender(str(error), ephemeral=True)
-        elif isinstance(error, CheckFailure):
-            if interaction.response.is_done():
-                await interaction.followup.send(
-                    "❌ You do not have administrator permissions for this command.",
-                    ephemeral=True
-                )
-            else:
-                await interaction.response.send_message(
-                    "❌ You do not have administrator permissions for this command.",
-                    ephemeral=True
-                )
-        else:
-            raise error  # для других ошибок
+        if isinstance(error, discord.app_commands.CheckFailure):
+            message = (
+                str(error) if isinstance(error, MusicAccessDenied)
+                else "❌ You do not have administrator permissions for this command."
+            )
+            try:
+                if interaction.response.is_done():
+                    await interaction.followup.send(message, ephemeral=True)
+                else:
+                    await interaction.response.send_message(message, ephemeral=True)
+                return
+            except discord.HTTPException as exc:
+                error = exc
+
+        command = getattr(interaction.command, "qualified_name", "unknown")
+        cause = getattr(error, "original", error)
+        if isinstance(cause, discord.NotFound) and cause.code == 10062:
+            age = (discord.utils.utcnow() - interaction.created_at).total_seconds()
+            logger.warning("Unknown interaction (10062) for /%s, age=%.2fs", command, age)
+            return
+
+        logger.error("Command /%s failed", command, exc_info=error)
 
 bot = AutoRoleBot()
 @bot.event

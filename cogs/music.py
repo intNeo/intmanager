@@ -75,6 +75,14 @@ class Music(commands.GroupCog, name="music"):
         if interaction.command.name in {"add", "delete", "show", "role", "unrole"}:
             return True
 
+        # Acknowledge repeat before the database checks and before toggling state.
+        if interaction.command.name == "repeat":
+            try:
+                await interaction.response.defer(ephemeral=True)
+            except discord.HTTPException as exc:
+                # Checks run outside the command callback's exception wrapper.
+                raise app_commands.CommandInvokeError(interaction.command, exc) from exc
+
         channel_id = await self.db.get_music_channel(interaction.guild.id)
         role_id = await self.db.get_music_role(interaction.guild.id)
         if channel_id and interaction.channel_id != channel_id:
@@ -557,19 +565,13 @@ class Music(commands.GroupCog, name="music"):
         guild_id = interaction.guild.id
 
         if not self.current.get(guild_id):
-            await interaction.response.send_message(
-                "❌ Nothing is playing.",
-                ephemeral=True,
-            )
+            await interaction.edit_original_response(content="❌ Nothing is playing.")
             return
 
         self.repeat[guild_id] = not self.repeat.get(guild_id, False)
         status = "enabled" if self.repeat[guild_id] else "disabled"
 
-        await interaction.response.send_message(
-            f"🔁 Repeat is now **{status}**.",
-            ephemeral=True,
-        )
+        await interaction.edit_original_response(content=f"🔁 Repeat is now **{status}**.")
 
 
     @app_commands.command(name="replay", description="Restart current track")

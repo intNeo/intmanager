@@ -1,3 +1,5 @@
 config/
 data/
 build.sh
+AGENTS.md
+__pycache__
